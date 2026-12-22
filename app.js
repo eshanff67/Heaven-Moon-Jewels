@@ -3,14 +3,24 @@ const T=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.mod
 const $=s=>document.querySelector(s),view=$('#view'),drawer=$('#bag'),PI=Math.PI,STEP=PI/15,KEY='hmj-jewels';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`),money=n=>'₹'+n.toLocaleString('en-IN');
 const CATS=['Rings','Necklaces','Earrings','Bangles','Sets'];
-const MINE=[{"id": "u0", "title": "Garnet Heart Collection", "cat": "Sets", "material": "Gold tone, deep red stones", "price": 24500, "desc": "Garnet Heart Collection: gold tone, deep red stones.", "img": "photo:0"}, {"id": "u1", "title": "Ruby Leaf Set", "cat": "Sets", "material": "Rose gold tone, pink and clear stones", "price": 38500, "desc": "Ruby Leaf Set: rose gold tone, pink and clear stones.", "img": "photo:1"}, {"id": "u2", "title": "Regal Ruby Set", "cat": "Sets", "material": "Gold tone, ruby red stones", "price": 42000, "desc": "Regal Ruby Set: gold tone, ruby red stones.", "img": "photo:2"}, {"id": "u3", "title": "Garnet Halo Trio", "cat": "Sets", "material": "Gold tone, garnet red stones", "price": 27500, "desc": "Garnet Halo Trio: gold tone, garnet red stones.", "img": "photo:3"}, {"id": "u4", "title": "Royal Kundan Choker", "cat": "Sets", "material": "Gold tone, kundan-style stones, pearls", "price": 68000, "desc": "Royal Kundan Choker: gold tone, kundan-style stones, pearls.", "img": "photo:4"}, {"id": "u5", "title": "Heritage Filigree Bangles", "cat": "Bangles", "material": "Gold tone filigree, red stones", "price": 32000, "desc": "Heritage Filigree Bangles: gold tone filigree, red stones.", "img": "photo:5"}, {"id": "u6", "title": "Emerald Drop Necklace", "cat": "Necklaces", "material": "Gold tone, clear and green stones", "price": 36000, "desc": "Emerald Drop Necklace: gold tone, clear and green stones.", "img": "photo:6"}, {"id": "u7", "title": "Emerald Cascade Set", "cat": "Sets", "material": "Silver tone, clear and green stones", "price": 34500, "desc": "Emerald Cascade Set: silver tone, clear and green stones.", "img": "photo:7"}];
-const SEED=[['Crescent Solitaire',0,'18K gold, diamond',42500],['Moonlight Pendant',1,'18K gold, sapphire',36800],['Pearl Halo Drops',2,'Sterling silver, pearl',8900],['Celestial Bangle',3,'22K gold',68000],['Starlit Band',0,'Platinum, diamonds',55000],['Heaven Strand',1,'Gold, pearl',29500],['Aurora Studs',2,'18K gold, ruby',18400],['Eclipse Cuff',3,'Sterling silver',12600]].map(([title,c,material,price],i)=>({id:'j'+i,title,cat:CATS[c],material,price,desc:`${title} is a ${material.toLowerCase()} piece inspired by the night sky, finished by hand.`}));
-['1605100804763-247f67b3557e','1605100804567-1ffe942b5cd6','1763628212781-7d52844cf358','1758995116383-f51775896add','1611955167811-4711904bb9f8','1758995115857-2de1eb6283d0','1770722272510-ef28c6f57541','1763029513623-37d488cb97b1'].forEach((id,i)=>SEED[i].img=`https://images.unsplash.com/photo-${id}?fm=jpg&q=80&w=900&auto=format&fit=crop`);
-let P=SEED;try{P=JSON.parse(localStorage.getItem(KEY))||SEED}catch{}
-P.forEach(p=>p.img||=SEED.find(x=>x.id==p.id)?.img);
-let added=false;try{added=localStorage.getItem('hmj-added')}catch{}
-if(!added){P=[...MINE,...P];try{if(localStorage.getItem(KEY))localStorage.setItem(KEY,JSON.stringify(P));localStorage.setItem('hmj-added',1)}catch{}}
-else if(P===SEED)P=[...MINE,...SEED];
+const API='https://heaven-moon-jewels.vercel.app/api';
+const api=async(path,options={})=>{
+ const token=sessionStorage.getItem('hmj-admin-token');
+ const headers={'Content-Type':'application/json',...(options.headers||{})};
+ if(token)headers.Authorization='Bearer '+token;
+ const r=await fetch(API+path,{...options,headers});
+ const data=await r.json().catch(()=>({success:false,message:'Server response error'}));
+ if(!r.ok||data.success===false)throw new Error(data.message||'Request failed');
+ return data;
+};
+const fromDB=x=>({id:x._id,title:x.name,cat:x.category?.name||'Sets',material:x.material||'',price:Number(x.price)||0,desc:x.description||'',img:x.images?.[0]?.url||''});
+let P=[];
+async function loadProducts(){
+ const data=await api('/products');
+ P=(data.products||[]).map(fromDB);
+ await Promise.all(P.map(makeArt));
+ hang();drawBag();
+}
 const cv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return[c,c.getContext('2d')]};
 const load=u=>new Promise(r=>{const i=new Image;i.crossOrigin='anonymous';i.onload=()=>r(i);i.onerror=()=>r(null);i.src=u});
 const art={};
@@ -96,34 +106,48 @@ function send(how){const[n,ph,ad]=['#on','#op','#oa'].map(i=>$(i).value.trim());
   else{window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=ilhanzaitoon@gmail.com&su=${su}&body=${msg}`,'_blank','noopener');$('#oe').innerHTML=`Your draft opens in Gmail. Press send to place the order. <a href="${mt}">Use another mail app</a>`;return}}
  $('#oe').textContent='Press send in '+(how=='wa'?'WhatsApp':'your email app')+' to place the order.'}
 
-let edit,authed=false;try{authed=!!sessionStorage.getItem('hmj-admin')}catch{}
-function admin(){if(!authed)return show(`<form class="box" id="login"><h2>Admin login</h2><label>Login ID<input name="u" required></label><label>Password<input name="k" type="password" required></label><div class="row"><button class="btn">Log in</button></div><p class="err"></p></form>`);
- show(`<h1>Manage jewellery</h1><div class="row"><button class="btn" data-edit="">Add piece</button><button class="ghost" data-go="home">Back to store</button><button class="ghost" data-out>Log out</button></div>${P.map(p=>`<div class="item"><img src="${art[p.id].url}" alt=""><div><b>${esc(p.title)}</b><br>${esc(p.cat)}, ${esc(p.material)}</div><span class="price">${money(p.price)}</span><button class="chip" data-edit="${p.id}">Edit</button><button class="chip" data-del="${p.id}">Delete</button></div>`).join('')||'<p>No pieces yet. Add your first one.</p>'}`)}
-function form(id){edit=find(id);const v=k=>esc(edit?.[k]),src=edit?art[edit.id].url:'';
- show(`<form class="box wide" id="prod"><h2>${edit?'Edit':'Add'} piece</h2><div class="split"><div><label class="drop"><img id="pv" alt="Photo preview" ${src?`src="${src}"`:'hidden'}><span id="ph" ${src?'hidden':''}>Tap or drop a photo here</span><input type="file" name="file" accept="image/*" aria-label="Choose photo"></label><p id="fn">${edit?'Current photo. Tap it to change.':'JPG or PNG. The preview shows how the store crops it.'}</p><b id="lt">${v('title')||'Product name'}</b><br><span class="price" id="lp">${edit?money(edit.price):''}</span></div><div><label>Name<input name="title" required value="${v('title')}"></label><label>Category<select name="cat">${CATS.map(c=>`<option${c==edit?.cat?' selected':''}>${c}</option>`).join('')}</select></label><label>Material<input name="material" required value="${v('material')}" placeholder="22K gold"></label><label>Price (₹)<input name="price" type="number" min="1" required value="${v('price')}"></label><label>Description<textarea name="desc" rows="3">${v('desc')}</textarea></label></div></div><div class="row"><button class="btn">Save piece</button><button type="button" class="ghost" data-go="admin">Cancel</button></div><p class="err" role="alert"></p></form>`)}
-let pvUrl;
-view.addEventListener('change',e=>{if(e.target.name!='file')return;const file=e.target.files[0],img=$('#pv'),note=$('#fn');URL.revokeObjectURL(pvUrl);
- const old=edit?art[edit.id].url:'';
- const reset=msg=>{if(old)img.src=old;img.hidden=!old;$('#ph').hidden=!!old;note.textContent=msg};
- if(!file)return reset('No new photo chosen.');
- img.onerror=()=>{e.target.value='';img.onerror=null;reset('That photo could not be read. Choose a JPG or PNG.')};
- img.src=pvUrl=URL.createObjectURL(file);img.hidden=false;$('#ph').hidden=true;note.textContent=file.name});
-view.addEventListener('input',e=>{if(e.target.name=='title')$('#lt').textContent=e.target.value||'Product name';if(e.target.name=='price')$('#lp').textContent=e.target.value>0?money(+e.target.value):''});
-function save(next){try{localStorage.setItem(KEY,JSON.stringify(next))}catch{return false}P=next;back();focus=null;hang();drawBag();return true}
-view.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),err=f.querySelector('.err');
- if(f.id=='login'){if(d.u.trim().toLowerCase()=='eshan favas'&&d.k=='12345678'){authed=true;try{sessionStorage.setItem('hmj-admin',1)}catch{}admin()}else{err.textContent='Incorrect login ID or password';f.k.value=''}return}
- const p={...edit,id:edit?.id||'n'+Date.now(),title:d.title.trim(),cat:d.cat,material:d.material,price:+d.price,desc:d.desc};
- if(d.file.size){const u=URL.createObjectURL(d.file),im=await load(u);URL.revokeObjectURL(u);if(!im){err.textContent='That photo could not be read. Choose a JPG or PNG.';return}const w=Math.min(900,im.width),[c,g]=cv(w,im.height*w/im.width);g.drawImage(im,0,0,c.width,c.height);p.img=c.toDataURL('image/jpeg',.82)}
- const old=art[p.id];await makeArt(p);
- if(save(edit?P.map(x=>x.id==p.id?p:x):[...P,p]))admin();else{art[p.id]=old;err.textContent='Storage is full. Use a smaller photo or delete a piece.'}});
+let edit,authed=!!sessionStorage.getItem('hmj-admin-token');
+function admin(){
+ if(!authed)return show(`<form class="box" id="login"><h2>Admin login</h2><label>Email<input name="u" type="email" required></label><label>Password<input name="k" type="password" required></label><div class="row"><button class="btn">Log in</button></div><p class="err"></p></form>`);
+ show(`<h1>Manage jewellery</h1><div class="row"><button class="btn" data-edit="">Add piece</button><button class="ghost" data-go="home">Back to store</button><button class="ghost" data-out>Log out</button></div>${P.map(p=>`<div class="item"><img src="${art[p.id]?.url||''}" alt=""><div><b>${esc(p.title)}</b><br>${esc(p.cat)}, ${esc(p.material)}</div><span class="price">${money(p.price)}</span><button class="chip" data-edit="${p.id}">Edit</button><button class="chip" data-del="${p.id}">Delete</button></div>`).join('')||'<p>No pieces yet. Add your first one.</p>'}`);
+}
+function form(id){
+ edit=find(id);
+ const v=k=>esc(edit?.[k]||'');
+ show(`<form class="box wide" id="prod"><h2>${edit?'Edit':'Add'} piece</h2><div class="split"><div><label>Image URL<input name="img" type="url" value="${v('img')}" placeholder="https://..." required></label><p>Use a publicly accessible image URL.</p><img id="pv" alt="Photo preview" src="${v('img')}" style="width:100%;max-height:260px;object-fit:cover" ${edit?.img?'':'hidden'}><b id="lt">${v('title')||'Product name'}</b><br><span class="price" id="lp">${edit?money(edit.price):''}</span></div><div><label>Name<input name="title" required value="${v('title')}"></label><label>Category<select name="cat">${CATS.map(c=>`<option${c==edit?.cat?' selected':''}>${c}</option>`).join('')}</select></label><label>Material<input name="material" required value="${v('material')}" placeholder="22K gold"></label><label>Price (₹)<input name="price" type="number" min="0" required value="${v('price')}"></label><label>Description<textarea name="desc" rows="3" required>${v('desc')}</textarea></label></div></div><div class="row"><button class="btn">Save piece</button><button type="button" class="ghost" data-go="admin">Cancel</button></div><p class="err" role="alert"></p></form>`);
+}
+view.addEventListener('input',e=>{
+ if(e.target.name=='title')$('#lt').textContent=e.target.value||'Product name';
+ if(e.target.name=='price')$('#lp').textContent=e.target.value!==''?money(+e.target.value):'';
+ if(e.target.name=='img'){const im=$('#pv');im.src=e.target.value;im.hidden=!e.target.value}
+});
+function saveLocalBag(){drawBag()}
+view.addEventListener('submit',async e=>{
+ e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),err=f.querySelector('.err');
+ if(f.id=='login'){
+  try{
+   const data=await api('/admin/login',{method:'POST',body:JSON.stringify({email:d.u.trim(),password:d.k})});
+   sessionStorage.setItem('hmj-admin-token',data.token);authed=true;await loadProducts();admin();
+  }catch(x){err.textContent=x.message||'Login failed';}
+  return;
+ }
+ if(f.id!='prod')return;
+ try{
+  const body={name:d.title.trim(),description:d.desc.trim(),price:Number(d.price),category:d.cat,material:d.material.trim(),images:[{url:d.img.trim(),alt:d.title.trim()}],stock:0};
+  if(edit)await api('/products/'+edit.id,{method:'PUT',body:JSON.stringify(body)});
+  else await api('/products',{method:'POST',body:JSON.stringify(body)});
+  await loadProducts();admin();
+ }catch(x){err.textContent=x.message||'Could not save product';}
+});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,pick=()=>b.parentNode.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x==b));
  if(d.go=='home')home();else if(d.go=='list')list();else if(d.go=='admin')admin();else if(d.go=='bag')drawer.classList.add('open');
  else if(d.step)step(+d.step);else if(d.cat)list(d.cat);else if(d.open)product(find(d.open));
  else if(d.pack){pack=d.pack;pick()}else if(d.q){qty=Math.max(1,Math.min(9,qty+ +d.q));$('#q').textContent=qty}
  else if('add'in d)addBag(item.id,pack,qty);
  else if(d.rm){bag.splice(+d.rm,1);drawBag()}else if('close'in d)drawer.classList.remove('open');else if('pay'in d){$('#pay').innerHTML=orderForm();b.hidden=true}else if(d.send)send(d.send);else if(d.quick)addBag(d.quick,'Signature box',1);else if(d.bq){const[i,n]=d.bq.split(',').map(Number);bag[i].q=Math.max(1,Math.min(9,bag[i].q+n));drawBag()}
- else if('edit'in d)form(d.edit);else if('out'in d){authed=false;try{sessionStorage.removeItem('hmj-admin')}catch{}home()}
- else if(d.del){if(!d.sure){d.sure=1;b.textContent='Confirm delete'}else if(save(P.filter(p=>p.id!=d.del)))admin()}});
+ else if('edit'in d)form(d.edit);else if('out'in d){authed=false;sessionStorage.removeItem('hmj-admin-token');home()}
+ else if(d.del){if(!d.sure){d.sure=1;b.textContent='Confirm delete'}else{api('/products/'+d.del,{method:'DELETE'}).then(async()=>{await loadProducts();admin()}).catch(x=>alert(x.message))}}});
 (async()=>{try{await Promise.race([Promise.all(['56px "Cormorant Garamond"','40px Jost'].map(f=>document.fonts.load(f))),new Promise(r=>setTimeout(r,3000))])}catch{}
- await Promise.all(P.map(makeArt));hang();drawBag();glideTo(walk(target));requestAnimationFrame(frame)})();
+ try{await loadProducts()}catch(e){console.error(e);view.hidden=false;view.innerHTML='<p>Store products could not load. Please refresh shortly.</p>'}
+ glideTo(walk(target));requestAnimationFrame(frame)})();
 })();
