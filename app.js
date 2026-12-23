@@ -7,7 +7,7 @@ const view = $('#view');
 const drawer = $('#bag');
 const PI = Math.PI;
 const STEP = PI / 15;
-const API = 'https://heaven-moon-jewels.vercel.app/api';
+const API='https://heaven-moon-jewels-server.vercel.app/api';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const money = n => '₹' + Number(n || 0).toLocaleString('en-IN');
