@@ -19,7 +19,12 @@ async function protectAdmin(req, res, next) {
             token,
             process.env.JWT_SECRET
         );
-
+        if (decoded.type && decoded.type !== "admin") {
+    return res.status(403).json({
+        success: false,
+        message: "Admin access only"
+    });
+}
         const admin = await Admin.findById(decoded.id);
 
         if (!admin || !admin.isActive) {

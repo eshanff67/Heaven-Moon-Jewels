@@ -3,7 +3,7 @@ const T=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.mod
 const $=s=>document.querySelector(s),view=$('#view'),drawer=$('#bag'),PI=Math.PI,STEP=PI/15,KEY='hmj-jewels';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`),money=n=>'₹'+n.toLocaleString('en-IN');
 const CATS=['Rings','Necklaces','Earrings','Bangles','Sets'];
-const API='https://heaven-moon-jewels.vercel.app/api';
+const API='https://heaven-moon-jewels-server.vercel.app/api';
 const api=async(path,options={})=>{
  const token=sessionStorage.getItem('hmj-admin-token');
  const headers={'Content-Type':'application/json',...(options.headers||{})};
@@ -106,10 +106,66 @@ function send(how){const[n,ph,ad]=['#on','#op','#oa'].map(i=>$(i).value.trim());
   else{window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=ilhanzaitoon@gmail.com&su=${su}&body=${msg}`,'_blank','noopener');$('#oe').innerHTML=`Your draft opens in Gmail. Press send to place the order. <a href="${mt}">Use another mail app</a>`;return}}
  $('#oe').textContent='Press send in '+(how=='wa'?'WhatsApp':'your email app')+' to place the order.'}
 
-let edit,authed=!!sessionStorage.getItem('hmj-admin-token');
+let edit;
+let authed=!!sessionStorage.getItem('hmj-admin-token');
+let customer=JSON.parse(sessionStorage.getItem('hmj-customer')||'null');
+function account(mode='login'){
+ show(`
+ <div class="box">
+ <h2>${mode==='register'?'Create account':'Welcome back'}</h2>
+ <p>${mode==='register'?'Join Heaven and Moon Jewels.':'Sign in to your account.'}</p>
+
+ <form id="authForm">
+ ${mode==='register'?'<label>Your name<input name="name" required autocomplete="name"></label>':''}
+ <label>Email<input name="email" type="email" required autocomplete="email"></label>
+ <label>Password<input name="password" type="password" minlength="8" required autocomplete="${mode==='register'?'new-password':'current-password'}"></label>
+ <div class="row">
+ <button class="btn">${mode==='register'?'Create account':'Sign in'}</button>
+ </div>
+ <p class="err" role="alert"></p>
+ </form>
+
+ <p style="margin-top:18px">
+ ${mode==='register'?'Already have an account?':'New here?'}
+ <button class="chip" data-authmode="${mode==='register'?'login':'register'}">
+ ${mode==='register'?'Sign in':'Create account'}
+ </button>
+ </p>
+ <button class="ghost" data-go="home">Back to store</button>
+ </div>`);
+}
+
 function admin(){
- if(!authed)return show(`<form class="box" id="login"><h2>Admin login</h2><label>Email<input name="u" type="email" required></label><label>Password<input name="k" type="password" required></label><div class="row"><button class="btn">Log in</button></div><p class="err"></p></form>`);
- show(`<h1>Manage jewellery</h1><div class="row"><button class="btn" data-edit="">Add piece</button><button class="ghost" data-go="home">Back to store</button><button class="ghost" data-out>Log out</button></div>${P.map(p=>`<div class="item"><img src="${art[p.id]?.url||''}" alt=""><div><b>${esc(p.title)}</b><br>${esc(p.cat)}, ${esc(p.material)}</div><span class="price">${money(p.price)}</span><button class="chip" data-edit="${p.id}">Edit</button><button class="chip" data-del="${p.id}">Delete</button></div>`).join('')||'<p>No pieces yet. Add your first one.</p>'}`);
+ if(!authed){
+   account('login');
+   return;
+ }
+
+ show(`<h1>Manage jewellery</h1>
+ <div class="row">
+ <button class="btn" data-edit="">Add piece</button>
+ <button class="ghost" data-go="home">Back to store</button>
+ <button class="ghost" data-out>Log out</button>
+ </div>
+ ${P.map(p=>`<div class="item">
+ <img src="${art[p.id]?.url||''}" alt="">
+ <div><b>${esc(p.title)}</b><br>${esc(p.cat)}, ${esc(p.material)}</div>
+ <span class="price">${money(p.price)}</span>
+ <button class="chip" data-edit="${p.id}">Edit</button>
+ <button class="chip" data-del="${p.id}">Delete</button>
+ </div>`).join('')||'<p>No pieces yet. Add your first one.</p>'}`);
+}
+
+function customerAccount(){
+ show(`<div class="box">
+ <h2>Welcome, ${esc(customer?.name||'Customer')}</h2>
+ <p>${esc(customer?.email||'')}</p>
+ <p>Your Heaven and Moon Jewels account.</p>
+ <div class="row">
+ <button class="btn" data-go="home">Explore collection</button>
+ <button class="ghost" data-customerout>Sign out</button>
+ </div>
+ </div>`);
 }
 function form(id){
  edit=find(id);
@@ -124,13 +180,46 @@ view.addEventListener('input',e=>{
 function saveLocalBag(){drawBag()}
 view.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),err=f.querySelector('.err');
- if(f.id=='login'){
-  try{
-   const data=await api('/admin/login',{method:'POST',body:JSON.stringify({email:d.u.trim(),password:d.k})});
-   sessionStorage.setItem('hmj-admin-token',data.token);authed=true;await loadProducts();admin();
-  }catch(x){err.textContent=x.message||'Login failed';}
-  return;
+ if(f.id==='authForm'){
+ try{
+  const endpoint=d.name?'/auth/register':'/auth/login';
+
+  const data=await api(endpoint,{
+   method:'POST',
+   body:JSON.stringify({
+    name:d.name,
+    email:d.email.trim(),
+    password:d.password
+   })
+  });
+
+  if(d.name){
+   account('login');
+   const msg=view.querySelector('.box');
+   msg.insertAdjacentHTML('beforeend','<p class="price">Account created! Please sign in.</p>');
+   return;
+  }
+
+  if(data.type==='admin'){
+   sessionStorage.setItem('hmj-admin-token',data.token);
+   sessionStorage.removeItem('hmj-customer');
+   customer=null;
+   authed=true;
+   await loadProducts();
+   admin();
+  }else{
+   sessionStorage.removeItem('hmj-admin-token');
+   sessionStorage.setItem('hmj-customer',JSON.stringify(data.user));
+   sessionStorage.setItem('hmj-customer-token',data.token);
+   customer=data.user;
+   authed=false;
+   customerAccount();
+  }
+ }catch(x){
+  err.textContent=x.message||'Authentication failed';
  }
+ return;
+}
  if(f.id!='prod')return;
  try{
   const body={name:d.title.trim(),description:d.desc.trim(),price:Number(d.price),category:d.cat,material:d.material.trim(),images:[{url:d.img.trim(),alt:d.title.trim()}],stock:0};
@@ -140,12 +229,33 @@ view.addEventListener('submit',async e=>{
  }catch(x){err.textContent=x.message||'Could not save product';}
 });
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,pick=()=>b.parentNode.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x==b));
- if(d.go=='home')home();else if(d.go=='list')list();else if(d.go=='admin')admin();else if(d.go=='bag')drawer.classList.add('open');
+if(d.go=='home')home();
+else if(d.go=='list')list();
+else if(d.go=='account'){
+ if(authed)admin();
+ else if(customer)customerAccount();
+ else account('login');
+}
+else if(d.go=='admin')account('login');
+else if(d.authmode)account(d.authmode);
+else if('customerout'in d){
+ sessionStorage.removeItem('hmj-customer');
+ sessionStorage.removeItem('hmj-customer-token');
+ customer=null;
+ home();
+}
+else if(d.go=='bag')drawer.classList.add('open');
+
  else if(d.step)step(+d.step);else if(d.cat)list(d.cat);else if(d.open)product(find(d.open));
  else if(d.pack){pack=d.pack;pick()}else if(d.q){qty=Math.max(1,Math.min(9,qty+ +d.q));$('#q').textContent=qty}
  else if('add'in d)addBag(item.id,pack,qty);
  else if(d.rm){bag.splice(+d.rm,1);drawBag()}else if('close'in d)drawer.classList.remove('open');else if('pay'in d){$('#pay').innerHTML=orderForm();b.hidden=true}else if(d.send)send(d.send);else if(d.quick)addBag(d.quick,'Signature box',1);else if(d.bq){const[i,n]=d.bq.split(',').map(Number);bag[i].q=Math.max(1,Math.min(9,bag[i].q+n));drawBag()}
- else if('edit'in d)form(d.edit);else if('out'in d){authed=false;sessionStorage.removeItem('hmj-admin-token');home()}
+ else if('edit'in d)form(d.edit);
+else if('out'in d){
+ authed=false;
+ sessionStorage.removeItem('hmj-admin-token');
+ home();
+}
  else if(d.del){if(!d.sure){d.sure=1;b.textContent='Confirm delete'}else{api('/products/'+d.del,{method:'DELETE'}).then(async()=>{await loadProducts();admin()}).catch(x=>alert(x.message))}}});
 (async()=>{try{await Promise.race([Promise.all(['56px "Cormorant Garamond"','40px Jost'].map(f=>document.fonts.load(f))),new Promise(r=>setTimeout(r,3000))])}catch{}
  try{await loadProducts()}catch(e){console.error(e);view.hidden=false;view.innerHTML='<p>Store products could not load. Please refresh shortly.</p>'}

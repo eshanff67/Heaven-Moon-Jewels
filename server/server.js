@@ -6,6 +6,7 @@ require("dotenv").config();
 
 const productRoutes = require("./routes/productRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const authRoutes = require("./routes/authRoutes");
 
 const app = express();
 
@@ -15,8 +16,9 @@ app.use(express.json());
 // API routes
 app.use("/api/products", productRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/auth", authRoutes);
 
-// API health check
+// Health check
 app.get("/", (req, res) => {
     res.json({
         success: true,
@@ -26,12 +28,8 @@ app.get("/", (req, res) => {
 
 // Database connection
 mongoose.connect(process.env.MONGODB_URI)
-    .then(() => {
-        console.log("MongoDB connected successfully!");
-    })
-    .catch((error) => {
-        console.error("MongoDB connection failed:", error.message);
-    });
+    .then(() => console.log("MongoDB connected successfully!"))
+    .catch(error => console.error("MongoDB connection failed:", error.message));
 
 const PORT = process.env.PORT || 5000;
 
