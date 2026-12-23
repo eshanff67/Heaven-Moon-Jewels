@@ -3,7 +3,7 @@ const T=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.mod
 const $=s=>document.querySelector(s),view=$('#view'),drawer=$('#bag'),PI=Math.PI,STEP=PI/15,KEY='hmj-jewels';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`),money=n=>'₹'+n.toLocaleString('en-IN');
 const CATS=['Rings','Necklaces','Earrings','Bangles','Sets'];
-const API='https://heaven-moon-jewels-server.vercel.app/api';
+const API='https://heaven-moon-jewels.vercel.app/api';
 const api=async(path,options={})=>{
  const token=sessionStorage.getItem('hmj-admin-token');
  const headers={'Content-Type':'application/json',...(options.headers||{})};
